@@ -1,0 +1,16 @@
+export default {
+  id: 'off-by-one',
+  name: 'Off-By-One',
+  description: 'Hops at you and always lands one tile off. Mostly.',
+  author: 'claude',
+  hp: 2,
+  speed: 60,
+  radius: 10,
+  damage: 1,
+  cost: 1,
+  minWave: 1,
+  score: 15,
+  color: '#ffd166',
+  shape: 'square',
+  behavior: 'hop',
+};

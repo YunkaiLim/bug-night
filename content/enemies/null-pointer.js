@@ -1,0 +1,16 @@
+export default {
+  id: 'null-pointer',
+  name: 'Null Pointer',
+  description: 'Points straight at you. Dereference it before it does.',
+  author: 'claude',
+  hp: 1,
+  speed: 85,
+  radius: 9,
+  damage: 1,
+  cost: 1,
+  minWave: 1,
+  score: 10,
+  color: '#ff5d73',
+  shape: 'triangle',
+  behavior: 'chase',
+};

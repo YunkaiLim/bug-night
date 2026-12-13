@@ -1,0 +1,16 @@
+export default {
+  id: 'heisenbug',
+  name: 'Heisenbug',
+  description: 'Weaves around whenever you try to look at it.',
+  author: 'claude',
+  hp: 2,
+  speed: 95,
+  radius: 9,
+  damage: 1,
+  cost: 2,
+  minWave: 2,
+  score: 20,
+  color: '#f78c6b',
+  shape: 'circle',
+  behavior: 'zigzag',
+};

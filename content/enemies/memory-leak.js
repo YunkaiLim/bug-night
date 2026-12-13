@@ -1,0 +1,16 @@
+export default {
+  id: 'memory-leak',
+  name: 'Memory Leak',
+  description: 'Slow, but it keeps growing until somebody frees it.',
+  author: 'claude',
+  hp: 4,
+  speed: 35,
+  radius: 12,
+  damage: 2,
+  cost: 3,
+  minWave: 3,
+  score: 40,
+  color: '#b388ff',
+  shape: 'circle',
+  behavior: 'grow',
+};

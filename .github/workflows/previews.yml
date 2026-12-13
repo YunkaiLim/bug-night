@@ -1,0 +1,20 @@
+# A push to (or deletion of) an ai/* branch re-runs the Pages deploy from main,
+# so build-off previews appear and disappear without deploying from other branches.
+name: Refresh build-off previews
+
+on:
+  push:
+    branches: ['ai/**']
+  delete:
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    if: github.event_name == 'push' || startsWith(github.event.ref, 'ai/')
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

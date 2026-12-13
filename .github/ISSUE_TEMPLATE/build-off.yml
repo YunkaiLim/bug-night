@@ -1,0 +1,25 @@
+name: "⚔️ Build-off request"
+description: Ask for a feature. The most-upvoted request becomes the next AI build-off.
+title: "[Build-off] "
+labels: ["build-off-candidate"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Three AIs will each build the top-voted request on their own branch. Players try all three and vote.
+        Keep it to one feature that fits in one week. Upvote existing requests with 👍 instead of opening duplicates.
+  - type: textarea
+    id: what
+    attributes:
+      label: What should the game get?
+      placeholder: "A boss every 5 waves: a giant Legacy Codebase that splits into smaller bugs when hit."
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: How would we know it's done?
+      description: What should a player see or be able to do?
+      placeholder: "- Wave 5, 10, 15 end with a boss\n- The boss has a visible health bar\n- Works on phones"
+    validations:
+      required: true

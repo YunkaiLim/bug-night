@@ -1,0 +1,16 @@
+export default {
+  id: 'infinite-loop',
+  name: 'Infinite Loop',
+  description: 'Circles you forever, a little closer every lap.',
+  author: 'claude',
+  hp: 3,
+  speed: 140,
+  radius: 10,
+  damage: 1,
+  cost: 2,
+  minWave: 4,
+  score: 30,
+  color: '#06d6a0',
+  shape: 'hex',
+  behavior: 'orbit',
+};

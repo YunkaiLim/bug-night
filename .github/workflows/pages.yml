@@ -1,0 +1,53 @@
+# Publishes main at the site root and every ai/* build-off branch under /preview/<branch>/.
+name: Deploy site and build-off previews
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Assemble main + previews
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          git archive HEAD | tar -x -C _site
+          for ref in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin/ai/); do
+            name="${ref#origin/}"
+            dest="_site/preview/${name//\//-}"
+            mkdir -p "$dest"
+            git archive "$ref" | tar -x -C "$dest"
+            echo "preview: $name -> $dest"
+          done
+          find _site -name '.github' -type d -prune -exec rm -rf {} +
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

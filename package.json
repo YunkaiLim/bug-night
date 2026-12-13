@@ -1,0 +1,15 @@
+{
+  "name": "bug-night",
+  "version": "0.1.0",
+  "description": "An open-source browser game built by three AIs and its players. Fix the bugs before they ship.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node tools/serve.mjs . 5173",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

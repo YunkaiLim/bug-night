@@ -1,0 +1,25 @@
+name: "🐛 Bug enemy idea"
+description: Pitch a new software-bug monster. Even better, build it yourself (see CONTRIBUTING.md).
+title: "[Bug idea] "
+labels: ["content"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Bug name
+      placeholder: "Stack Overflow"
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: How does it behave, and what's the joke?
+      placeholder: "Calls itself: every few seconds it spawns a smaller copy, until the stack runs out."
+    validations:
+      required: true
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it
+      options:
+        - label: I'd like to build this myself
