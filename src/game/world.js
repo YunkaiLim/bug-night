@@ -5,6 +5,7 @@ import { planWave, spawnInterval } from './waves.js';
 import { clamp, dist2, mulberry32 } from '../engine/math.js';
 
 const enemyById = new Map(enemyDefs.map((d) => [d.id, d]));
+const boss = enemyDefs.find((d) => d.boss);
 
 export function createPlayer(width, height) {
   return {
@@ -40,6 +41,7 @@ export function createWorld(width, height, seed) {
     texts: [],
     wave: 0,
     queue: [],
+    victory: null,
     spawnTimer: 0,
     score: 0,
     fixed: 0,
@@ -57,14 +59,28 @@ export function createWorld(width, height, seed) {
 export function startWave(world) {
   world.wave += 1;
   world.queue = planWave(world.wave, enemyDefs, world.seed);
+  // Keep the finale in the queue so clearing the regular bugs cannot open the patch menu.
+  if (boss && world.wave % boss.minWave === 0) world.queue.push(boss.id);
   world.spawnTimer = 0.8;
   world.say(world.width / 2, world.height / 2 - 40, `WAVE ${world.wave}`, '#ffd166');
 }
 
-export const waveCleared = (world) => world.queue.length === 0 && world.enemies.length === 0;
+export const waveCleared = (world) => !world.victory && world.queue.length === 0 && world.enemies.length === 0;
 
 function makeCtx(world) {
-  return { player: world.player, rng: world.rng, time: world.time, world, width: world.width, height: world.height };
+  const { player, rng, time, width, height } = world;
+  return {
+    player, rng, time, world, width, height,
+    spawn(id, x, y) {
+      const def = enemyById.get(id);
+      if (def) spawnEnemy(world, def, this, [x, y]);
+    },
+    blast(source, target) {
+      const { x, y, radius } = target;
+      sparks(world, x, y, source.def.color, 30);
+      if (dist2(x, y, player.x, player.y) < radius * radius) damagePlayer(world, source.def, 1);
+    },
+  };
 }
 
 function edgePoint(world) {
@@ -79,9 +95,19 @@ function edgePoint(world) {
   return [-m, -m];
 }
 
-function spawnEnemy(world, def, ctx) {
+// Leave headroom for the HUD and enter within shooting range, on the far side.
+function bossPoint({ width, height, player }, radius) {
+  let { x, y } = player;
+  const headroom = Math.min(100, height / 5);
+  const margin = radius + 32;
+  if (width >= height) x += x < width / 2 ? 320 : -320;
+  else y += y < (height + headroom) / 2 ? 320 : -320;
+  return [clamp(x, margin, width - margin), clamp(y, margin + headroom, height - margin)];
+}
+
+function spawnEnemy(world, def, ctx, point) {
   const groupId = world.nextGroup++;
-  const [x, y] = edgePoint(world);
+  const [x, y] = point ?? (def.boss ? bossPoint(world, def.radius) : edgePoint(world));
   // Later waves send faster bugs, and from wave 5 on, tougher ones.
   const speedScale = 1 + 0.05 * (world.wave - 1);
   const hpScale = 1 + 0.12 * Math.max(0, world.wave - 4);
@@ -149,22 +175,38 @@ function killEnemy(world, e, ctx) {
   world.fixed += 1;
   world.score += e.def.score;
   sparks(world, e.x, e.y, e.def.color, 14);
-  world.say(e.x, e.y - 10, `FIXED +${e.def.score}`, e.def.color);
+  if (e.def.boss) {
+    // Only the bugs shed by the boss can still be alive. Clear them without extra points.
+    for (const bug of world.enemies) bug.alive = false;
+    world.bullets.length = 0;
+    world.shake = 12;
+    world.victory = { def: e.def, remaining: 2 };
+    sparks(world, e.x, e.y, '#ffd166', 60);
+    sparks(world, e.x, e.y, '#7df9ff', 60);
+  } else {
+    world.say(e.x, e.y - 10, `FIXED +${e.def.score}`, e.def.color);
+  }
   e.def.onDeath?.(e, ctx);
 }
 
-function hitPlayer(world, e) {
+function damagePlayer(world, def, damage) {
   const p = world.player;
+  if (p.invuln > 0 || p.hp <= 0) return;
   p.invuln = 1;
   world.shake = 10;
   if (p.shield > 0) {
     p.shield -= 1;
     world.say(p.x, p.y - 24, 'TEST CAUGHT IT', '#90e0ef');
   } else {
-    p.hp -= e.def.damage;
-    world.say(p.x, p.y - 24, `-${e.def.damage} HP`, '#ff5d73');
-    if (p.hp <= 0) world.killedBy = e.def;
+    p.hp -= damage;
+    world.say(p.x, p.y - 24, `-${damage} HP`, '#ff5d73');
+    if (p.hp <= 0) world.killedBy = def;
   }
+}
+
+function hitPlayer(world, e) {
+  const p = world.player;
+  damagePlayer(world, e.def, e.def.damage);
   // Knock the bug back so one touch is one hit.
   if ('orbitR' in e) {
     e.orbitR += 80;
@@ -195,6 +237,10 @@ export function updateEffects(world, dt) {
 
 export function updateWorld(world, input, dt) {
   world.time += dt;
+  if (world.victory) {
+    world.victory.remaining -= dt;
+    if (world.victory.remaining <= 0) world.victory = null;
+  }
   const p = world.player;
   const ctx = makeCtx(world);
 
@@ -206,9 +252,12 @@ export function updateWorld(world, input, dt) {
   if (world.queue.length > 0) {
     world.spawnTimer -= dt;
     if (world.spawnTimer <= 0) {
-      const def = enemyById.get(world.queue.shift());
-      if (def) spawnEnemy(world, def, ctx);
-      world.spawnTimer = spawnInterval(world.wave);
+      const def = enemyById.get(world.queue[0]);
+      if (!def?.boss || world.enemies.length === 0) {
+        world.queue.shift();
+        if (def) spawnEnemy(world, def, ctx);
+        world.spawnTimer = spawnInterval(world.wave);
+      }
     }
   }
 
@@ -245,6 +294,7 @@ export function updateWorld(world, input, dt) {
         e.flash = 0.08;
         sparks(world, b.x, b.y, e.def.color, 3);
         if (e.hp <= 0) killEnemy(world, e, ctx);
+        else e.def.onHit?.(e, ctx);
         if (b.pierce-- <= 0) {
           b.life = 0;
           break;
