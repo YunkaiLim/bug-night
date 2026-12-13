@@ -51,7 +51,25 @@ export function validateEnemy(def, behaviorNames) {
   for (const hook of ['onSpawn', 'onDeath']) {
     if (def[hook] !== undefined && typeof def[hook] !== 'function') errors.push(`"${hook}" must be a function`);
   }
+  if (def.boss !== undefined) validateBoss(errors, def.boss);
   return errors;
+}
+
+const isTextList = (list) => Array.isArray(list) && list.length > 0 && list.every((s) => typeof s === 'string');
+
+// Optional `boss` field: turns an enemy into a boss for every 5th wave.
+function validateBoss(errors, boss) {
+  if (!boss || typeof boss !== 'object') {
+    errors.push('"boss" must be an object like { title, sheds, shedEvery }');
+    return;
+  }
+  if (typeof boss.title !== 'string' || boss.title.length === 0) errors.push('"boss.title" must be a string');
+  if (boss.subtitle !== undefined && typeof boss.subtitle !== 'string') errors.push('"boss.subtitle" must be a string');
+  if (!isTextList(boss.sheds)) errors.push('"boss.sheds" must be a list of enemy ids, like ["null-pointer"]');
+  if (typeof boss.shedEvery !== 'number' || !(boss.shedEvery >= 0.02 && boss.shedEvery <= 0.5)) {
+    errors.push(`"boss.shedEvery" must be between 0.02 and 0.5 (got ${boss.shedEvery})`);
+  }
+  if (boss.quips !== undefined && !isTextList(boss.quips)) errors.push('"boss.quips" must be a list of strings');
 }
 
 export function validatePatch(def) {

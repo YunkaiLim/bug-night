@@ -75,6 +75,14 @@ export const behaviors = {
     },
   },
 
+  /** Heavy steps toward the player: a lurch, a pause, a lurch. For big, slow things. */
+  lumber: {
+    update(self, ctx, dt) {
+      const step = Math.max(0, Math.sin(ctx.time * 3));
+      moveToward(self, ctx.player.x, ctx.player.y, self.speed * (0.3 + 2 * step * step), dt);
+    },
+  },
+
   /** Slow chase that keeps growing, in size and in HP, until it is fixed. */
   grow: {
     update(self, ctx, dt) {
