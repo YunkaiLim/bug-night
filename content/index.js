@@ -11,6 +11,7 @@ import heisenbug from './enemies/heisenbug.js';
 import raceCondition from './enemies/race-condition.js';
 import memoryLeak from './enemies/memory-leak.js';
 import infiniteLoop from './enemies/infinite-loop.js';
+import legacyCodebase from './enemies/legacy-codebase.js';
 
 // --- Patches: the upgrades you pick between waves (content/patches/*.js) ---
 import hotfix from './patches/hotfix.js';
@@ -21,7 +22,7 @@ import codeReview from './patches/code-review.js';
 import garbageCollector from './patches/garbage-collector.js';
 import caching from './patches/caching.js';
 
-export const allEnemies = [nullPointer, offByOne, heisenbug, raceCondition, memoryLeak, infiniteLoop];
+export const allEnemies = [nullPointer, offByOne, heisenbug, raceCondition, memoryLeak, infiniteLoop, legacyCodebase];
 export const allPatches = [hotfix, moreRam, refactor, unitTest, codeReview, garbageCollector, caching];
 export { behaviors };
 

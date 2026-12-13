@@ -49,7 +49,82 @@ function drawBackground(c, w, h, time) {
   c.stroke();
 }
 
+function drawTarget(c, { x, y, radius, duration, remaining }) {
+  c.save();
+  c.translate(x, y);
+  c.strokeStyle = '#ff5d73';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(0, 0, radius, 0, 2 * Math.PI);
+  c.fillStyle = `rgba(255, 60, 90, ${0.25 - 0.15 * remaining / duration})`;
+  c.fill();
+  c.setLineDash([8, 5]);
+  c.stroke();
+  c.setLineDash([]);
+  c.strokeStyle = '#ffd166';
+  c.beginPath();
+  c.arc(0, 0, radius * remaining / duration, 0, 2 * Math.PI);
+  c.stroke();
+  for (let i = 0; i < 4; i++) {
+    c.rotate(Math.PI / 2);
+    c.fillStyle = '#ff5d73';
+    c.fillRect(radius - 9, -2, 18, 4);
+  }
+  center(c, '!', 0, -34, 20, '#ffd166', 800);
+  c.restore();
+}
+
+// An armored beetle. The three pairs of lights go dark as the shell splits.
+function drawBoss(c, e) {
+  const edge = e.flash > 0 ? '#fff' : e.def.color;
+  const hot = e.target ? '#fff' : '#ffd166';
+  c.save();
+  c.translate(e.x, e.y);
+  c.scale(e.radius / 54, e.radius / 54);
+  c.lineJoin = 'round';
+  c.lineWidth = 2;
+  c.strokeStyle = edge;
+  function plate(fill, ...points) {
+    c.beginPath();
+    for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+    c.stroke();
+  }
+
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    for (let i = -1; i <= 1; i++) {
+      const lift = 5 * Math.sin(e.spin * 4 + i * 2) * side;
+      const y = i * 32 + lift;
+      plate('#571934', 31, i * 20 - 6, 59, y - 8, 70, y + 11, 56, y, 31, i * 20 + 6);
+    }
+    plate('#8c2345', 11, 33, 32, 28, 25, 52, 10, 60, 18, 46);
+    c.restore();
+  }
+  glow(c, e.def.color, 14);
+  plate('#210f24', -47, -19, -25, -50, 25, -50, 47, -19, 39, 24, 19, 42, -19, 42, -39, 24);
+  c.shadowBlur = 0;
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    plate(e.flash > 0 ? '#ff9aa7' : '#952645', 5, -44, 26, -49, 50, -20, 46, 12, 24, 5, 24, -23);
+    plate('#48132c', 4, 31, 35, 20, 30, 35, 9, 43);
+    glow(c, hot, 8);
+    c.fillStyle = hot;
+    for (let i = 0; i < e.shells; i++) c.fillRect(30, -20 + i * 8, 11, 4);
+    c.strokeStyle = hot;
+    plate(hot, 8, 21, 29, 14, 24, 21, 9, 26);
+    c.restore();
+  }
+  center(c, '{ }', 0, -10, 22, '#ffebdb', 800);
+  c.restore();
+}
+
 function drawEnemy(c, e, player) {
+  if (e.def.boss) return drawBoss(c, e);
   const color = e.flash > 0 ? '#ffffff' : e.def.color;
   let rot = e.spin;
   if (e.def.shape === 'triangle') rot = Math.atan2(player.y - e.y, player.x - e.x);
@@ -94,6 +169,65 @@ function drawPlayer(c, p, time) {
     c.lineWidth = 1.5;
     c.stroke();
   }
+}
+
+function drawBossBar(c, w, world, boss) {
+  const width = Math.min(420, w - 32);
+  const x = (w - width) / 2;
+  const top = w >= 820 ? 14 : world.player.shield ? 80 : 60;
+  // Move the bar out of the way when the player dodges along the top edge.
+  const y = world.player.y < top + 65 ? world.height - 78 : top;
+  const hp = boss.hp / boss.maxHp;
+  c.save();
+  c.fillStyle = '#0b0f1ae0';
+  c.fillRect(x - 5, y - 4, width + 10, 40);
+  c.font = font(14, 700);
+  c.textBaseline = 'top';
+  c.textAlign = 'left';
+  c.fillStyle = '#ffe4ea';
+  c.fillText(boss.def.name.toUpperCase(), x, y);
+  c.textAlign = 'right';
+  c.fillText(`${Math.ceil(hp * 100)}%`, x + width, y);
+  c.fillStyle = '#502239';
+  c.fillRect(x, y + 21, width, 9);
+  glow(c, boss.def.color, 9);
+  c.fillStyle = boss.def.color;
+  c.fillRect(x, y + 21, width * hp, 9);
+  c.shadowBlur = 0;
+  c.fillStyle = BG;
+  for (let i = 1; i <= 3; i++) c.fillRect(x + width * i / 4 - 2, y + 21, 4, 9);
+  c.restore();
+}
+
+function drawBossBanner(c, w, def, y, age, won) {
+  const color = won ? '#7df9ff' : def.color;
+  const half = Math.min(w / 2 - 14, 300);
+  c.save();
+  c.translate(w / 2, y);
+  c.globalAlpha = Math.min(1, (2 - age) * 3);
+  if (won) {
+    // A fan of terminal-colored confetti around the score.
+    for (let i = 0; i < 84; i++) {
+      const a = i * 2.4;
+      const r = (70 + (i % 11) * 24) * Math.sqrt(age);
+      c.fillStyle = ['#ffd166', '#06d6a0', '#7df9ff'][i % 3];
+      c.fillRect(Math.cos(a) * r, Math.sin(a) * r + 90 * age * (age - 1), 4, 8);
+    }
+  }
+  c.translate(0, -18 * Math.max(0, 1 - age * 5));
+  c.fillStyle = '#0c1121f5';
+  c.fillRect(-half, -47, half * 2, 94);
+  c.fillStyle = color;
+  glow(c, color, 10);
+  for (const side of [-1, 1]) {
+    c.fillRect(-half, side * 46, half * 2, 2);
+    for (let i = 0; i < 4; i++) c.fillRect(side * (half - 14 - 9 * i) - 2, -28, 4, 10);
+  }
+  c.shadowBlur = 0;
+  const name = def.name.toUpperCase();
+  center(c, won ? `${name} FIXED` : '!!  BOSS DETECTED  !!', 0, -18, 14, color, 700);
+  center(c, won ? `+${def.score}` : name, 0, 13, won ? 40 : Math.min(38, w / 15), won ? '#ffd166' : '#fff', 800);
+  c.restore();
 }
 
 function drawHud(c, w, world, best) {
@@ -238,10 +372,12 @@ function drawOver(c, w, h, world, state) {
 
 export function draw(c, w, h, world, state, time) {
   textMaxWidth = w - 32;
+  const boss = world?.enemies.find((e) => e.def.boss);
   c.save();
   if (world && world.shake > 0) c.translate((Math.random() - 0.5) * world.shake, (Math.random() - 0.5) * world.shake);
   drawBackground(c, w, h, time);
   if (world) {
+    if (boss?.target) drawTarget(c, boss.target);
     c.strokeStyle = '#e0fbfc';
     c.lineWidth = 2;
     glow(c, '#7df9ff', 8);
@@ -259,6 +395,17 @@ export function draw(c, w, h, world, state, time) {
   }
   c.restore();
   if (world && state.mode !== 'title') drawHud(c, w, world, state.best);
+  if (state.mode === 'play' && boss) {
+    drawBossBar(c, w, world, boss);
+    const age = world.time - boss.arrived;
+    if (age < 2) {
+      const y = Math.min(world.player.y, boss.y) > h * 0.24 + 70 ? h * 0.24 : h * 0.82;
+      drawBossBanner(c, w, boss.def, y, age, false);
+    }
+  }
+  if (state.mode === 'play' && world.victory) {
+    drawBossBanner(c, w, world.victory.def, h / 2, 2 - world.victory.remaining, true);
+  }
   if (state.mode === 'title') drawTitle(c, w, h, state, time);
   if (state.mode === 'choose') drawChoose(c, w, h, state);
   if (state.mode === 'over') drawOver(c, w, h, world, state);

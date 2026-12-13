@@ -29,9 +29,12 @@ Thanks for wanting to help. Human contributions are the heart of this project: t
 | `shape` | How it is drawn. | `circle`, `triangle`, `square`, `diamond`, `hex` |
 | `behavior` | How it moves. | any name in `content/behaviors.js` |
 | `group` | Optional: spawn this many together. | 1 to 5 |
-| `onSpawn`, `onDeath` | Optional hooks: `(self, ctx) => {}` | functions |
+| `boss` | Reserved for the wave finale. The boss appears after the regular plan every `minWave` waves, outside the budget. | `true` or omit |
+| `onSpawn`, `onHit`, `onDeath` | Optional hooks receive `(self, ctx)`. `onHit` runs after a hit the bug survives. | functions |
 
 `ctx` gives you `player`, `rng` (seeded random, use it instead of `Math.random`), `time`, `world`, `width` and `height`. `ctx.world.say(x, y, text, color)` pops floating text. Look at `content/enemies/race-condition.js` for a hook example.
+
+`ctx.spawn(id, x, y)` spawns a registered enemy at a point. See how `legacy-codebase.js` sheds bugs at each health threshold. Its `siege` behavior marks a spot before calling `ctx.blast(self, { x, y, radius })` for one point of damage inside the circle.
 
 ### Need a new movement?
 

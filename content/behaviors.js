@@ -7,7 +7,7 @@
 //
 // Want a new movement? Add it here, give it a short comment, and use it from your enemy file.
 
-import { norm } from '../src/engine/math.js';
+import { clamp, norm } from '../src/engine/math.js';
 
 function moveToward(self, tx, ty, speed, dt) {
   const [nx, ny] = norm(tx - self.x, ty - self.y);
@@ -20,6 +20,31 @@ export const behaviors = {
   chase: {
     update(self, ctx, dt) {
       moveToward(self, ctx.player.x, ctx.player.y, self.speed, dt);
+    },
+  },
+
+  /** Lumber forward, then lock onto a spot. Move out of the ring before it closes. */
+  siege: {
+    init(self) {
+      self.cooldown = 2.5;
+    },
+    update(self, ctx, dt) {
+      moveToward(self, ctx.player.x, ctx.player.y, Math.min(self.speed, 75), dt);
+      self.x = clamp(self.x, self.radius, ctx.width - self.radius);
+      self.y = clamp(self.y, self.radius, ctx.height - self.radius);
+      if (self.target) {
+        self.target.remaining -= dt;
+        if (self.target.remaining <= 0) {
+          ctx.blast(self, self.target);
+          self.target = null;
+          self.cooldown = self.hp > self.maxHp / 2 ? 2.5 : 1.5;
+        }
+      } else {
+        self.cooldown -= dt;
+        if (self.cooldown <= 0) {
+          self.target = { x: ctx.player.x, y: ctx.player.y, radius: 74, duration: 1.5, remaining: 1.5 };
+        }
+      }
     },
   },
 

@@ -48,7 +48,8 @@ export function validateEnemy(def, behaviorNames) {
     errors.push(`"behavior" "${def.behavior}" does not exist; pick one of ${behaviorNames.join(', ')} or add it to content/behaviors.js`);
   }
   if (def.group !== undefined && !(Number.isInteger(def.group) && def.group >= 1 && def.group <= 5)) errors.push('"group" must be a whole number from 1 to 5');
-  for (const hook of ['onSpawn', 'onDeath']) {
+  if (def.boss !== undefined) need(errors, def, 'boss', 'boolean');
+  for (const hook of ['onSpawn', 'onHit', 'onDeath']) {
     if (def[hook] !== undefined && typeof def[hook] !== 'function') errors.push(`"${hook}" must be a function`);
   }
   return errors;

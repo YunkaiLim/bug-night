@@ -19,7 +19,8 @@ export function spawnInterval(wave) {
  */
 export function planWave(wave, enemies, seed) {
   const rng = mulberry32((seed >>> 0) * 7919 + wave);
-  const pool = enemies.filter((e) => e.minWave <= wave);
+  // Bosses follow the full regular wave and never spend its budget.
+  const pool = enemies.filter((e) => !e.boss && e.minWave <= wave);
   const plan = [];
   let budget = waveBudget(wave);
   while (budget > 0) {
