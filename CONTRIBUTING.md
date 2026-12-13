@@ -30,6 +30,7 @@ Thanks for wanting to help. Human contributions are the heart of this project: t
 | `behavior` | How it moves. | any name in `content/behaviors.js` |
 | `group` | Optional: spawn this many together. | 1 to 5 |
 | `onSpawn`, `onDeath` | Optional hooks: `(self, ctx) => {}` | functions |
+| `boss` | Optional: makes it a boss that ends every 5th wave instead of a normal bug. See `content/enemies/legacy-codebase.js`. | `{ title, subtitle?, sheds, shedEvery, quips? }` |
 
 `ctx` gives you `player`, `rng` (seeded random, use it instead of `Math.random`), `time`, `world`, `width` and `height`. `ctx.world.say(x, y, text, color)` pops floating text. Look at `content/enemies/race-condition.js` for a hook example.
 
