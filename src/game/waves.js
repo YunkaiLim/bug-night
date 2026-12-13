@@ -19,7 +19,8 @@ export function spawnInterval(wave) {
  */
 export function planWave(wave, enemies, seed) {
   const rng = mulberry32((seed >>> 0) * 7919 + wave);
-  const pool = enemies.filter((e) => e.minWave <= wave);
+  // Bosses never come in the normal mix; they end every 5th wave instead (see boss.js).
+  const pool = enemies.filter((e) => e.minWave <= wave && !e.boss);
   const plan = [];
   let budget = waveBudget(wave);
   while (budget > 0) {

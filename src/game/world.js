@@ -2,7 +2,20 @@
 
 import { enemies as enemyDefs, behaviors } from '../../content/index.js';
 import { planWave, spawnInterval } from './waves.js';
-import { clamp, dist2, mulberry32 } from '../engine/math.js';
+import {
+  BANNER_TIME,
+  HIT_STOP,
+  MAX_SHED_ALIVE,
+  VICTORY_TIME,
+  WARNING_TIME,
+  bossHpScale,
+  bossReward,
+  crossedEnrage,
+  pickBoss,
+  shedBatch,
+  shedsCrossed,
+} from './boss.js';
+import { clamp, dist2, mulberry32, pick } from '../engine/math.js';
 
 const enemyById = new Map(enemyDefs.map((d) => [d.id, d]));
 
@@ -47,8 +60,10 @@ export function createWorld(width, height, seed) {
     nextGroup: 1,
     owned: {},
     killedBy: null,
-    say(x, y, text, color = '#e0fbfc') {
-      world.texts.push({ x, y, text, color, life: 1 });
+    boss: null, // the boss fight of this wave, if any (see startWave)
+    hitStop: 0, // seconds the simulation stays frozen for impact
+    say(x, y, text, color = '#e0fbfc', size) {
+      world.texts.push({ x, y, text, color, life: 1, size });
     },
   };
   return world;
@@ -59,9 +74,27 @@ export function startWave(world) {
   world.queue = planWave(world.wave, enemyDefs, world.seed);
   world.spawnTimer = 0.8;
   world.say(world.width / 2, world.height / 2 - 40, `WAVE ${world.wave}`, '#ffd166');
+  const bossDef = pickBoss(world.wave, enemyDefs);
+  world.boss = bossDef
+    ? {
+        def: bossDef,
+        // waiting -> incoming (warning + banner) -> fight -> defeated (celebration) -> done
+        phase: 'waiting',
+        timer: 0,
+        banner: 0, // seconds left on the name banner
+        enemy: null, // the boss itself, once it has arrived
+        trailHp: 0, // lags behind its HP, for the damage trail on the health bar
+        entering: 0, // +1 walking in from the top, -1 from the bottom, 0 once on screen
+        enraged: false,
+        reward: 0,
+        fireworks: 0,
+      }
+    : null;
+  if (bossDef) world.say(world.width / 2, world.height / 2 - 10, `${bossDef.name} at the end of this wave`, bossDef.color);
 }
 
-export const waveCleared = (world) => world.queue.length === 0 && world.enemies.length === 0;
+export const waveCleared = (world) =>
+  world.queue.length === 0 && world.enemies.length === 0 && (!world.boss || world.boss.phase === 'done');
 
 function makeCtx(world) {
   return { player: world.player, rng: world.rng, time: world.time, world, width: world.width, height: world.height };
@@ -79,9 +112,11 @@ function edgePoint(world) {
   return [-m, -m];
 }
 
-function spawnEnemy(world, def, ctx) {
+/** Spawns `def` (a whole group) at `at`, or at a random screen edge. Returns the new enemies. */
+function spawnEnemy(world, def, ctx, at = edgePoint(world)) {
   const groupId = world.nextGroup++;
-  const [x, y] = edgePoint(world);
+  const [x, y] = at;
+  const spawned = [];
   // Later waves send faster bugs, and from wave 5 on, tougher ones.
   const speedScale = 1 + 0.05 * (world.wave - 1);
   const hpScale = 1 + 0.12 * Math.max(0, world.wave - 4);
@@ -102,9 +137,11 @@ function spawnEnemy(world, def, ctx) {
       groupId,
     };
     world.enemies.push(e);
+    spawned.push(e);
     behaviors[def.behavior].init?.(e, ctx);
     def.onSpawn?.(e, ctx);
   }
+  return spawned;
 }
 
 function nearestEnemy(world, x, y, range) {
@@ -136,10 +173,10 @@ function fire(world, p, target) {
   }
 }
 
-export function sparks(world, x, y, color, count) {
+export function sparks(world, x, y, color, count, power = 1) {
   for (let i = 0; i < count; i++) {
     const a = world.rng() * Math.PI * 2;
-    const s = 60 + world.rng() * 180;
+    const s = (60 + world.rng() * 180) * power;
     world.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, color });
   }
 }
@@ -147,10 +184,122 @@ export function sparks(world, x, y, color, count) {
 function killEnemy(world, e, ctx) {
   e.alive = false;
   world.fixed += 1;
-  world.score += e.def.score;
+  const isBoss = world.boss !== null && world.boss.enemy === e;
+  const points = isBoss ? bossReward(e.def.score, world.wave) : e.def.score;
+  world.score += points;
   sparks(world, e.x, e.y, e.def.color, 14);
-  world.say(e.x, e.y - 10, `FIXED +${e.def.score}`, e.def.color);
+  if (isBoss) defeatBoss(world, e, points, ctx);
+  else world.say(e.x, e.y - 10, `FIXED +${points}`, e.def.color);
   e.def.onDeath?.(e, ctx);
+}
+
+// --- Boss fight ---------------------------------------------------------------
+// The phases live in world.boss (see startWave); the numbers live in boss.js.
+
+const VICTORY_COLORS = ['#ffd166', '#7df9ff', '#06d6a0', '#ff5d73', '#b388ff', '#ff9f1c'];
+
+function updateBoss(world, ctx, dt) {
+  const boss = world.boss;
+  if (!boss) return;
+  boss.banner = Math.max(0, boss.banner - dt);
+  const e = boss.enemy;
+  switch (boss.phase) {
+    case 'waiting':
+      // The boss comes after the normal bugs of the wave: all spawned, all fixed.
+      if (world.queue.length === 0 && !world.enemies.some((m) => m.alive)) {
+        boss.phase = 'incoming';
+        boss.timer = WARNING_TIME;
+        boss.banner = BANNER_TIME;
+        world.shake = Math.max(world.shake, 6);
+      }
+      break;
+    case 'incoming':
+      boss.timer -= dt;
+      if (boss.timer <= 0) arriveBoss(world, ctx);
+      break;
+    case 'fight':
+      if (boss.entering !== 0) {
+        // Walk in from off screen before the slow lumbering takes over.
+        const onScreen = boss.entering > 0 ? e.y >= e.radius + 30 : e.y <= world.height - e.radius - 30;
+        if (onScreen) boss.entering = 0;
+        else e.y += boss.entering * 80 * dt;
+      }
+      boss.trailHp = Math.max(e.hp, boss.trailHp - e.maxHp * 0.3 * dt);
+      break;
+    case 'defeated':
+      boss.timer -= dt;
+      boss.trailHp = Math.max(0, boss.trailHp - e.maxHp * 0.6 * dt);
+      boss.fireworks -= dt;
+      if (boss.fireworks <= 0 && boss.timer > 0.6) {
+        boss.fireworks = 0.3;
+        const x = world.width * (0.15 + world.rng() * 0.7);
+        const y = world.height * (0.15 + world.rng() * 0.45);
+        sparks(world, x, y, pick(world.rng, VICTORY_COLORS), 22, 1.4);
+      }
+      if (boss.timer <= 0) boss.phase = 'done';
+      break;
+  }
+}
+
+function arriveBoss(world, ctx) {
+  const boss = world.boss;
+  const r = boss.def.radius;
+  // Enter from the half of the screen the player is not in.
+  const fromTop = world.player.y >= world.height / 2;
+  const [e] = spawnEnemy(world, boss.def, ctx, [world.width / 2, fromTop ? -r : world.height + r]);
+  e.hp *= bossHpScale(world.wave);
+  e.maxHp = e.hp;
+  boss.enemy = e;
+  boss.trailHp = e.hp;
+  boss.entering = fromTop ? 1 : -1;
+  boss.phase = 'fight';
+  world.shake = Math.max(world.shake, 14);
+}
+
+/** Called for every hit on the boss: maybe enrage, maybe shed some bugs. */
+function hitBoss(world, e, hpBefore, ctx) {
+  const boss = world.boss;
+  if (crossedEnrage(hpBefore, e.hp, e.maxHp)) {
+    boss.enraged = true;
+    e.speed *= 1.7;
+    world.shake = Math.max(world.shake, 12);
+    world.say(e.x, e.y - e.radius - 30, 'SPAGHETTI MODE!', '#ff5d73', 22);
+  }
+  const count = shedsCrossed(hpBefore, e.hp, e.maxHp, boss.def.boss.shedEvery) * shedBatch(boss.enraged);
+  let shed = 0;
+  for (let i = 0; i < count; i++) if (shedBug(world, e, ctx)) shed += 1;
+  const quips = boss.def.boss.quips;
+  if (shed > 0 && quips) world.say(e.x, e.y + e.radius + 14, pick(world.rng, quips), boss.def.color, 14);
+}
+
+/** Pops one smaller bug out of the boss, on the side away from the player. */
+function shedBug(world, e, ctx) {
+  if (world.enemies.filter((m) => m.alive && m.shedBy === e).length >= MAX_SHED_ALIVE) return false;
+  const ids = world.boss.def.boss.sheds.filter((id) => enemyById.has(id) && !enemyById.get(id).boss);
+  if (ids.length === 0) return false;
+  const def = enemyById.get(pick(world.rng, ids));
+  const away = Math.atan2(e.y - world.player.y, e.x - world.player.x);
+  const a = away + (world.rng() - 0.5) * Math.PI;
+  const d = e.radius + def.radius + 4;
+  const x = e.x + Math.cos(a) * d;
+  const y = e.y + Math.sin(a) * d;
+  for (const m of spawnEnemy(world, def, ctx, [x, y])) m.shedBy = e;
+  sparks(world, x, y, def.color, 8);
+  return true;
+}
+
+function defeatBoss(world, e, points, ctx) {
+  const boss = world.boss;
+  boss.phase = 'defeated';
+  boss.timer = VICTORY_TIME;
+  boss.reward = points;
+  boss.fireworks = HIT_STOP;
+  world.hitStop = HIT_STOP;
+  world.shake = 28;
+  for (const color of VICTORY_COLORS) sparks(world, e.x, e.y, color, 24, 1.8);
+  world.say(clamp(e.x, 60, world.width - 60), clamp(e.y - 20, 40, world.height - 40), `+${points}`, '#ffd166', 30);
+  // Everything it shed goes down with it.
+  for (const m of world.enemies) if (m.alive && m.shedBy === e) killEnemy(world, m, ctx);
 }
 
 function hitPlayer(world, e) {
@@ -194,6 +343,12 @@ export function updateEffects(world, dt) {
 }
 
 export function updateWorld(world, input, dt) {
+  if (world.hitStop > 0) {
+    // Impact freeze: everything holds still, sparks drift in slow motion.
+    world.hitStop -= dt;
+    updateEffects(world, dt * 0.15);
+    return;
+  }
   world.time += dt;
   const p = world.player;
   const ctx = makeCtx(world);
@@ -211,6 +366,7 @@ export function updateWorld(world, input, dt) {
       world.spawnTimer = spawnInterval(world.wave);
     }
   }
+  updateBoss(world, ctx, dt);
 
   p.fireCd -= dt;
   if (p.fireCd <= 0) {
@@ -241,9 +397,11 @@ export function updateWorld(world, input, dt) {
       const r = e.radius + 4;
       if (dist2(b.x, b.y, e.x, e.y) < r * r) {
         b.hits.add(e);
+        const hpBefore = e.hp;
         e.hp -= p.damage;
         e.flash = 0.08;
         sparks(world, b.x, b.y, e.def.color, 3);
+        if (world.boss !== null && world.boss.enemy === e) hitBoss(world, e, hpBefore, ctx);
         if (e.hp <= 0) killEnemy(world, e, ctx);
         if (b.pierce-- <= 0) {
           b.life = 0;

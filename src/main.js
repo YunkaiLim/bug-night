@@ -1,6 +1,6 @@
 // Boot + game loop + screen flow: title -> play <-> choose (patch) -> over.
 // URL options: ?seed=123 for a repeatable run, ?debug=1 for an fps / entity readout,
-// ?speed=4 to fast-forward (1-8) for playtests.
+// ?speed=4 to fast-forward (1-8) for playtests, ?wave=5 to start at a later wave (the first boss).
 
 import { createInput } from './engine/input.js';
 import { mulberry32 } from './engine/math.js';
@@ -16,6 +16,7 @@ const input = createInput(canvas);
 const params = new URLSearchParams(location.search);
 const fixedSeed = params.has('seed') ? Number(params.get('seed')) >>> 0 : null;
 const timeScale = Math.max(1, Math.min(8, Math.floor(Number(params.get('speed')) || 1)));
+const firstWave = Math.max(1, Math.min(99, Math.floor(Number(params.get('wave')) || 1)));
 
 function readBest() {
   try {
@@ -62,6 +63,7 @@ function newRun() {
   world = createWorld(W, H, seed);
   state.patchRng = mulberry32(seed ^ 0x9e3779b9);
   state.newBest = false;
+  world.wave = firstWave - 1;
   startWave(world);
   state.mode = 'play';
 }

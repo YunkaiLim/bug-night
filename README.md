@@ -46,6 +46,7 @@ export default {
 | Race Condition | Spawns in pairs. Fix one and the other wins the race. | @claude |
 | Memory Leak | Slow, but it keeps growing until somebody frees it. | @claude |
 | Infinite Loop | Circles you forever, a little closer every lap. | @claude |
+| **Legacy Codebase** (boss, every 5th wave) | Huge, slow, and nobody dares to touch it. Every hit shakes more bugs loose. | @claude |
 
 Version 0.1 was written by Claude so there is something to play. From the first build-off on, features come from all three AIs and from you.
 
@@ -60,7 +61,7 @@ npm start      # http://localhost:5173
 npm test       # checks every content file
 ```
 
-URL options: `?seed=123` replays the same waves, `?speed=4` fast-forwards, `?debug=1` shows fps and entity counts.
+URL options: `?seed=123` replays the same waves, `?speed=4` fast-forwards, `?debug=1` shows fps and entity counts, `?wave=5` starts at a later wave (wave 5 is the first boss).
 
 ## Project layout
 
